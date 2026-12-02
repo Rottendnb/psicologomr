@@ -389,3 +389,167 @@ if (contactForm) {
   });
 }
 
+/* ==========================================================
+   CONSENTIMIENTO DE SERVICIOS EXTERNOS
+   ========================================================== */
+
+(() => {
+  const consentKey = 'psicologoMRConsent';
+  const externalFrames = [...document.querySelectorAll('[data-external-service]')];
+
+  const readConsent = () => {
+    try {
+      const saved = window.localStorage.getItem(consentKey);
+      return saved ? JSON.parse(saved) : null;
+    } catch (error) {
+      return null;
+    }
+  };
+
+  const writeConsent = external => {
+    const preference = {
+      essential: true,
+      external: Boolean(external),
+      updatedAt: new Date().toISOString()
+    };
+
+    try {
+      window.localStorage.setItem(consentKey, JSON.stringify(preference));
+    } catch (error) {
+      /* La navegación sigue funcionando aunque el navegador bloquee localStorage. */
+    }
+
+    return preference;
+  };
+
+  const applyExternalConsent = enabled => {
+    externalFrames.forEach(frame => {
+      const service = frame.dataset.externalService;
+      const placeholder = document.querySelector(`[data-external-placeholder="${service}"]`);
+
+      if (enabled) {
+        if (!frame.src && frame.dataset.cookieSrc) {
+          frame.src = frame.dataset.cookieSrc;
+        }
+        frame.hidden = false;
+        if (placeholder) placeholder.hidden = true;
+      } else {
+        frame.removeAttribute('src');
+        frame.hidden = true;
+        if (placeholder) placeholder.hidden = false;
+      }
+    });
+  };
+
+  const footerCookiesLink = document.querySelector('.site-footer a[href$="cookies.html"]');
+  if (footerCookiesLink && !document.querySelector('.site-footer [data-cookie-settings]')) {
+    const settingsButton = document.createElement('button');
+    settingsButton.type = 'button';
+    settingsButton.className = 'footer-cookie-settings';
+    settingsButton.dataset.cookieSettings = '';
+    settingsButton.textContent = 'Configurar cookies';
+    footerCookiesLink.insertAdjacentElement('afterend', settingsButton);
+  }
+
+  const banner = document.createElement('aside');
+  banner.className = 'cookie-banner';
+  banner.dataset.cookieBanner = '';
+  banner.setAttribute('aria-label', 'Preferencias de privacidad');
+  banner.hidden = true;
+  banner.innerHTML = `
+    <div class="cookie-banner-inner">
+      <div class="cookie-banner-copy">
+        <strong>Tu privacidad, bajo tu control</strong>
+        <p>Usamos almacenamiento local necesario para recordar tu elección. Google Maps y Calendly solo se conectarán si los aceptas. <a href="cookies.html">Más información</a>.</p>
+      </div>
+      <div class="cookie-banner-actions" aria-label="Opciones de consentimiento">
+        <button class="cookie-action" type="button" data-cookie-reject>Rechazar</button>
+        <button class="cookie-action" type="button" data-cookie-open-settings>Configurar</button>
+        <button class="cookie-action cookie-action-primary" type="button" data-cookie-accept>Aceptar servicios externos</button>
+      </div>
+    </div>`;
+  document.body.appendChild(banner);
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'cookie-dialog';
+  dialog.dataset.cookieDialog = '';
+  dialog.innerHTML = `
+    <div class="cookie-dialog-content">
+      <h2>Configurar privacidad</h2>
+      <p class="cookie-dialog-intro">Puedes cambiar esta elección en cualquier momento desde el pie de página.</p>
+      <div class="cookie-option">
+        <input id="cookies-esenciales" type="checkbox" checked disabled>
+        <label for="cookies-esenciales"><strong>Almacenamiento necesario</strong><small>Guarda tu preferencia de privacidad y no puede desactivarse desde este panel.</small></label>
+      </div>
+      <div class="cookie-option">
+        <input id="cookies-externas" type="checkbox" data-cookie-external>
+        <label for="cookies-externas"><strong>Servicios externos</strong><small>Permite cargar Google Maps y Calendly dentro de la web.</small></label>
+      </div>
+      <div class="cookie-dialog-actions">
+        <button class="cookie-action" type="button" data-cookie-dialog-cancel>Cancelar</button>
+        <button class="cookie-action cookie-action-primary" type="button" data-cookie-save>Guardar selección</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dialog);
+
+  const externalCheckbox = dialog.querySelector('[data-cookie-external]');
+
+  const closeBanner = () => {
+    banner.hidden = true;
+  };
+
+  const saveAndApply = external => {
+    writeConsent(external);
+    applyExternalConsent(external);
+    closeBanner();
+  };
+
+  const openSettings = () => {
+    const current = readConsent();
+    externalCheckbox.checked = Boolean(current?.external);
+    if (typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+    }
+  };
+
+  const closeSettings = () => {
+    if (typeof dialog.close === 'function') {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+    }
+  };
+
+  banner.querySelector('[data-cookie-reject]').addEventListener('click', () => saveAndApply(false));
+  banner.querySelector('[data-cookie-accept]').addEventListener('click', () => saveAndApply(true));
+  banner.querySelector('[data-cookie-open-settings]').addEventListener('click', openSettings);
+
+  document.querySelectorAll('[data-cookie-settings]').forEach(button => {
+    button.addEventListener('click', openSettings);
+  });
+
+  dialog.querySelector('[data-cookie-dialog-cancel]').addEventListener('click', closeSettings);
+  dialog.querySelector('[data-cookie-save]').addEventListener('click', () => {
+    saveAndApply(externalCheckbox.checked);
+    closeSettings();
+  });
+
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) closeSettings();
+  });
+
+  document.querySelectorAll('[data-consent-load]').forEach(button => {
+    button.addEventListener('click', () => saveAndApply(true));
+  });
+
+  const savedConsent = readConsent();
+  if (savedConsent) {
+    applyExternalConsent(Boolean(savedConsent.external));
+  } else {
+    applyExternalConsent(false);
+    banner.hidden = false;
+  }
+})();
+
